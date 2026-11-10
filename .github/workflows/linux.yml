@@ -1,0 +1,41 @@
+# Builds the Linux single-file binary after each Windows release and commits it next to the exe.
+name: Linux build
+
+on:
+  push:
+    branches: [main]
+    paths: [release/GitEnough.exe]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: linux-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # glibc 2.34: the binary runs on Ubuntu 22.04+, Debian 12+, Fedora 35+, RHEL 9+.
+    container: almalinux:9
+    steps:
+      - name: Install git
+        run: dnf install -y -q git
+      - uses: actions/checkout@v4
+      - name: Build
+        run: sh tools/build_linux.sh
+      - name: Commit the binary
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git add release/GitEnough-linux-x86_64 release/version.json
+          if git diff --cached --quiet; then
+            echo "Nothing changed"
+            exit 0
+          fi
+          version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' gitenough/__init__.py)
+          git commit -m "Linux build of $version"
+          git pull --rebase origin main
+          git push origin HEAD:main

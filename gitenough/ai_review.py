@@ -8,7 +8,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 
-from . import ai
+from . import ai, desktop
 from .diff_view import parse_diff
 from .git_ops import GitError, run_git
 from .gitlab import Discussion, FileDiff, MergeRequest
@@ -191,7 +191,7 @@ def _discussion_text(discussions: list[Discussion], paths: set[str]) -> str:
 
 # ---------- checkout of the merge request for context ----------
 
-CACHE_DIR = os.path.join(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir(), "GitEnough", "review-cache")
+CACHE_DIR = str(desktop.cache_home() / "GitEnough" / "review-cache")
 
 
 def cache_repo(host: str, project: str, cred=None, url: str = "") -> str:

@@ -1,39 +1,17 @@
 """Per-repository settings (remote URL, display name, base branch) and deletion."""
 
-import ctypes
 import os
-from ctypes import wintypes
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QVBoxLayout)
 
-from . import git_ops, repo
+from . import desktop, git_ops, repo
 from .git_ops import GitError, parse_url, same_repo
 from .style import C
 
 
-# ---------- recycle bin ----------
-
-class _SHFILEOPSTRUCTW(ctypes.Structure):
-    _fields_ = [("hwnd", wintypes.HWND), ("wFunc", wintypes.UINT), ("pFrom", wintypes.LPCWSTR),
-                ("pTo", wintypes.LPCWSTR), ("fFlags", ctypes.c_uint16), ("fAnyOperationsAborted", wintypes.BOOL),
-                ("hNameMappings", wintypes.LPVOID), ("lpszProgressTitle", wintypes.LPCWSTR)]
-
-
-FO_DELETE = 3
-FOF_SILENT, FOF_NOCONFIRMATION, FOF_ALLOWUNDO, FOF_NOERRORUI = 0x4, 0x10, 0x40, 0x400
-
-
-def move_to_recycle_bin(path: str) -> None:
-    """Send a folder to the Windows Recycle Bin (restorable), raising OSError on failure."""
-    op = _SHFILEOPSTRUCTW()
-    op.wFunc = FO_DELETE
-    op.pFrom = os.path.abspath(path) + "\0"  # The API wants a double-NUL-terminated list.
-    op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI
-    result = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
-    if result != 0 or op.fAnyOperationsAborted or os.path.exists(path):
-        raise OSError(f"Could not move {path} to the Recycle Bin (code {result}). Is a file open in another app?")
+move_to_recycle_bin = desktop.move_to_trash
 
 
 def risks(path: str) -> list[str]:
@@ -184,7 +162,7 @@ class RepoSettingsDialog(QDialog):
         hide.clicked.connect(lambda: self._finish("hide"))
         delete = QPushButton("Delete from disk…")
         delete.setObjectName("danger")
-        delete.setToolTip("Move the whole folder to the Recycle Bin")
+        delete.setToolTip(f"Move the whole folder to the {desktop.TRASH}")
         delete.clicked.connect(lambda: self._finish("delete"))
         delete.setEnabled(os.path.isdir(project.path))
         danger.addWidget(hide)
@@ -369,7 +347,7 @@ class DeleteRepoDialog(QDialog):
         title = QLabel(f"Delete {project.title or project.name}?")
         title.setStyleSheet("font-size: 13pt; font-weight: 700;")
         lay.addWidget(title)
-        lay.addWidget(_hint(f"The folder {project.path} is moved to the Windows Recycle Bin: you can still restore "
+        lay.addWidget(_hint(f"The folder {project.path} is moved to the {desktop.TRASH}: you can still restore "
                             "it from there."))
         if found_risks:
             warn = QLabel("<b>This folder holds work found nowhere else:</b><br>• " + "<br>• ".join(found_risks))
@@ -389,7 +367,7 @@ class DeleteRepoDialog(QDialog):
         cancel = QPushButton("Cancel")
         cancel.clicked.connect(self.reject)
         cancel.setDefault(True)
-        ok = QPushButton("Move to Recycle Bin")
+        ok = QPushButton(f"Move to {desktop.TRASH}")
         ok.setObjectName("danger")
         ok.clicked.connect(self.accept)
         row.addWidget(cancel)

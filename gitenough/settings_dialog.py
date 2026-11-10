@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QFram
                                QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QTabWidget,
                                QVBoxLayout, QWidget)
 
-from . import ai, ai_review, ides, review_skill, vault
+from . import ai, ai_review, desktop, ides, review_skill, vault
 from .about import AboutPage
 from .config import Config
 from .git_ops import Credential, GitError, is_http, parse_url, same_repo, test_access
@@ -195,7 +195,7 @@ class SettingsDialog(QDialog):
         row.addWidget(self.root_edit, 1)
         row.addWidget(browse)
         lay.addLayout(row)
-        lay.addWidget(self._hint("Each repository is cloned into <root>\\<repository name>. "
+        lay.addWidget(self._hint(f"Each repository is cloned into <root>{os.sep}<repository name>. "
                                  "An existing folder is detected and reused."))
         lay.addSpacing(12)
         lay.addWidget(QLabel("Base branches (priority order)"))
@@ -222,7 +222,8 @@ class SettingsDialog(QDialog):
         self.watch_cb.setChecked(self.config.watch_files)
         lay.addWidget(self.watch_cb)
         lay.addSpacing(12)
-        lay.addWidget(QLabel("Visual Studio for solutions"))
+        vs_label = QLabel("Visual Studio for solutions")
+        lay.addWidget(vs_label)
         self.vs_combo = QComboBox()
         self.vs_combo.addItem("Newest installed (stable channel)", ides.VS_LATEST)
         for label, exe in ides.visual_studios():
@@ -237,7 +238,10 @@ class SettingsDialog(QDialog):
             index = self.vs_combo.count() - 1
         self.vs_combo.setCurrentIndex(index)
         lay.addWidget(self.vs_combo)
-        lay.addWidget(self._hint("Opens the .sln and .slnx files of a repository."))
+        vs_hint = self._hint("Opens the .sln and .slnx files of a repository.")
+        lay.addWidget(vs_hint)
+        for w in (vs_label, self.vs_combo, vs_hint):
+            w.setVisible(desktop.WINDOWS)  # Visual Studio is Windows-only
         lay.addSpacing(12)
         share = QHBoxLayout()
         export_btn = QPushButton("Export configuration…")
@@ -390,7 +394,7 @@ class SettingsDialog(QDialog):
         inner.addWidget(self._hint(
             "AI reviews read the code from GitEnough's own copies of the projects, never from your working "
             "clones. They hold no file history and no Git LFS content, and are refreshed at each review. "
-            r"Folder: %LOCALAPPDATA%\GitEnough\review-cache"))
+            f"Folder: {ai_review.CACHE_DIR}"))
         inner.addStretch()
         self._measure_cache()
         self._check_access()
@@ -590,7 +594,7 @@ class SettingsDialog(QDialog):
     def _browse(self):
         path = QFileDialog.getExistingDirectory(self, "Root folder", self.root_edit.text())
         if path:
-            self.root_edit.setText(path.replace("/", "\\"))
+            self.root_edit.setText(os.path.normpath(path))
 
     def _repos_tab(self) -> QWidget:
         page, lay = self._page()

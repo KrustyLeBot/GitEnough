@@ -1,5 +1,4 @@
 import os
-import subprocess
 import time
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
@@ -7,7 +6,7 @@ from PySide6.QtGui import QAction, QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QCheckBox, QDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMenu, QMessageBox,
                                QPlainTextEdit, QPushButton, QSplitter, QStackedWidget, QVBoxLayout, QWidget)
 
-from . import ai, changelists, never_commit, rebase, repo
+from . import ai, changelists, desktop, never_commit, rebase, repo
 from .config import Config
 from .diff_view import DiffView, parse_diff
 from .errors import explain
@@ -981,8 +980,8 @@ class ChangesWindow(QWidget):
             (None, None, True),
             ("File history && blame", lambda: self.main.open_file_history(self.p, fc.path), single and tracked),
             ("Edit here", lambda: self.edit_current(), single and self._editable(fc)),
-            ("Open file", lambda: os.path.exists(full) and os.startfile(full), single),
-            ("Show in Explorer", lambda: subprocess.Popen(["explorer", "/select,", os.path.normpath(full)]), single),
+            ("Open file", lambda: desktop.open_path(full), single),
+            (f"Show in {desktop.FILE_MANAGER}", lambda: desktop.reveal(full), single),
             ("Copy path", lambda: QGuiApplication.clipboard().setText("\n".join(f.path for f in files)), True),
         ]
         for text, fn, enabled in entries:

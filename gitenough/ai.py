@@ -31,7 +31,7 @@ def find_cli() -> str | None:
     if found:
         return found
     # The native installer puts it here without always updating the PATH of running apps.
-    local = os.path.join(os.path.expanduser("~"), ".local", "bin", "claude.exe")
+    local = os.path.join(os.path.expanduser("~"), ".local", "bin", "claude.exe" if os.name == "nt" else "claude")
     return local if os.path.exists(local) else None
 
 

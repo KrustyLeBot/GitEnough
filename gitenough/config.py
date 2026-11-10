@@ -1,14 +1,15 @@
 import json
 import os
 from dataclasses import asdict, dataclass, field, fields
-from pathlib import Path
+
+from .desktop import config_home
 
 APP_NAME = "GitEnough"
-CONFIG_DIR = Path(os.environ.get("APPDATA") or Path.home()) / APP_NAME
+CONFIG_DIR = config_home() / APP_NAME
 CONFIG_PATH = CONFIG_DIR / "config.json"
 DRAFTS_PATH = CONFIG_DIR / "drafts.json"
 # The app was first released as GitTracker: its configuration is picked up once.
-LEGACY_CONFIG_PATH = Path(os.environ.get("APPDATA") or Path.home()) / "GitTracker" / "config.json"
+LEGACY_CONFIG_PATH = config_home() / "GitTracker" / "config.json"
 
 
 @dataclass

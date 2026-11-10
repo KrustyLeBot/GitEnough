@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QC
                                QProgressBar, QPushButton, QSizePolicy, QStackedWidget, QTableWidget,
                                QVBoxLayout, QWidget)
 
-from . import (__version__, discovery, git_ops, ides, net, never_commit, open_menu, rebase, repo, repo_dialog, updater,
+from . import (__version__, desktop, discovery, git_ops, ides, net, never_commit, open_menu, rebase, repo, repo_dialog, updater,
                vault)
 from .branches_window import BranchesWindow
 from .changes_window import ChangesWindow
@@ -127,7 +127,7 @@ def describe(p: Project) -> tuple[str, str, str]:
                "cherry-pick": "git cherry-pick --continue / --abort", "revert": "git revert --continue / --abort",
                "bisect": "git bisect good / bad / reset", "am": "git am --continue / --abort"}.get(snap.op, "")
         tip = (f"A {what} is in progress" + (f" ({conflicts} conflicted file(s))" if conflicts else "")
-               + f".\nFinish it in Git Bash: {how}\nPull, switch and Pull all are paused until then.")
+               + f".\nFinish it in {desktop.SHELL}: {how}\nPull, switch and Pull all are paused until then.")
         return label, C["op"], tip
     if snap.remote_mismatch:
         current = git_ops.mask_url(snap.origin) if snap.origin else "(none)"
@@ -407,7 +407,7 @@ class Row:
             "pull": ("Pull", "Fetch, then fast-forward if behind"),
             "bash": ("Resolve…", f"Resolve the conflicts and continue the {p.snap.op}")
             if p.snap and p.snap.op in ("rebase", "cherry-pick")
-            else ("Git Bash", "Open Git Bash to finish the operation in progress"),
+            else (desktop.SHELL, f"Open {desktop.SHELL} to finish the operation in progress"),
             "none": ("No remote", "This repository has no origin remote"),
         }[self.action_kind()]
         self.action.setText(text)
@@ -1063,13 +1063,16 @@ class MainWindow(QMainWindow):
             cfg.disabled = [x for x in cfg.disabled if x != p.id]
             cfg.repo_overrides.pop(p.id, None)
             cfg.save()
-            self.statusBar().showMessage(f"{p.title or p.name} moved to the Recycle Bin", 8000)
+            self.statusBar().showMessage(f"{p.title or p.name} moved to the {desktop.TRASH}", 8000)
             self.remove_project(p)
 
         self.tasks.submit(repo_dialog.move_to_recycle_bin, done, p.path)
 
     def open_bash(self, path: str):
-        if not open_git_bash(path):
+        if not desktop.WINDOWS:
+            if not desktop.open_terminal(path):
+                QMessageBox.warning(self, "Terminal", "No terminal emulator found (set $TERMINAL).")
+        elif not open_git_bash(path):
             QMessageBox.warning(self, "Git Bash", "Git Bash was not found next to git.exe.")
 
     def open_powershell(self, path: str):
@@ -1338,7 +1341,7 @@ class MainWindow(QMainWindow):
 
     def open_path(self, path: str):
         if os.path.isdir(path):
-            os.startfile(path)
+            desktop.open_path(path)
 
     def check_review_skill(self):
         """At each refresh: update the AI review skill from its source pipeline, or say it is gone."""
@@ -1504,7 +1507,9 @@ def main():
     app.setWindowIcon(make_icon())
     apply_style(app)
     if not git_ops.git_available():
-        QMessageBox.critical(None, "GitEnough", "git not found. Install Git for Windows, then restart.")
+        QMessageBox.critical(None, "GitEnough", "git not found. Install "
+                             + ("Git for Windows" if desktop.WINDOWS else "git with your package manager")
+                             + ", then restart.")
         return 1
     win = MainWindow()
     win.show()

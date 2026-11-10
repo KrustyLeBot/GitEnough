@@ -13,6 +13,9 @@
 <p align="center">
   <a href="https://github.com/KrustyLeBot/GitEnough/raw/main/release/GitEnough.exe"><b>⬇ Download GitEnough.exe</b></a>
   &nbsp;·&nbsp; Windows 10 / 11 &nbsp;·&nbsp; single file, no install
+  <br>
+  <a href="https://github.com/KrustyLeBot/GitEnough/raw/main/release/GitEnough-linux-x86_64"><b>⬇ Download for Linux</b></a>
+  &nbsp;·&nbsp; x86-64, glibc 2.34+ (Ubuntu 22.04+, Debian 12+, Fedora 35+, RHEL 9+) &nbsp;·&nbsp; single file
 </p>
 
 <p align="center">
@@ -125,6 +128,9 @@ state at a glance, so you pull, switch and commit without opening each one.
 
 1. Install [Git for Windows](https://git-scm.com/download/win) if it is not there yet.
 2. Download [`GitEnough.exe`](https://github.com/KrustyLeBot/GitEnough/raw/main/release/GitEnough.exe) and run it.
+   On Linux, install git with your package manager, download
+   [`GitEnough-linux-x86_64`](https://github.com/KrustyLeBot/GitEnough/raw/main/release/GitEnough-linux-x86_64),
+   then `chmod +x GitEnough-linux-x86_64` and run it.
 3. Open **Settings** (gear icon), pick your root folder, and add repository URLs if you want some cloned.
 4. For HTTPS remotes, add a Personal Access Token per host in **Settings > Access (PAT)**. SSH remotes use your
    SSH keys. Several organizations on one server, each with its own account? Add a token per group
@@ -144,15 +150,16 @@ in place of the running one, and restarted. *Settings > About > Check for update
 
 ## Security and privacy
 
-- Tokens are stored in the **Windows Credential Manager** (encrypted with your Windows session). They are never
-  written to the configuration file or into a remote URL, and never passed on a command line.
-- The configuration lives in `%APPDATA%\GitEnough\config.json`. Export / import (Settings > General) shares the
+- Tokens are stored in the **Windows Credential Manager** (encrypted with your Windows session), or on Linux in
+  the Secret Service keyring (GNOME Keyring, KWallet). They are never written to the configuration file or into a
+  remote URL, and never passed on a command line.
+- The configuration lives in `%APPDATA%\GitEnough\config.json` (Linux: `~/.config/GitEnough/config.json`). Export / import (Settings > General) shares the
   repository list with your team, without any token.
 - Background git commands never take the index lock, so they cannot get in the way of your own git commands.
 - AI features run through the Claude Code CLI installed on your PC, under your own sign-in. What Claude receives
   (staged diff, merge request diff and code) goes to Anthropic like any Claude Code session. They run only when
   you click them.
-- Review clones live in `%LOCALAPPDATA%\GitEnough\review-cache`; **Settings > Claude** shows their size and
+- Review clones live in `%LOCALAPPDATA%\GitEnough\review-cache` (Linux: `~/.cache/GitEnough/review-cache`); **Settings > Claude** shows their size and
   cleans them in one click. Review drafts and viewed files stay in `%APPDATA%\GitEnough`.
 - No telemetry: GitEnough only talks to your git servers, this repository for the update check, and Claude
   when you use an AI feature.
@@ -169,6 +176,14 @@ python -m venv .venv
 
 The executable is written to `dist\GitEnough.exe` and copied to `release\`. To run without building:
 `.\.venv\Scripts\python.exe main.py`.
+
+The Linux binary is built by GitHub Actions (`.github/workflows/linux.yml`) each time `release/GitEnough.exe`
+changes: it runs `tools/build_linux.sh` in an AlmaLinux 9 container and commits the result to `release/`.
+To build it locally with Docker:
+
+```sh
+docker run --rm -v "$PWD:/src" -w /src almalinux:9 sh tools/build_linux.sh
+```
 
 ## License
 

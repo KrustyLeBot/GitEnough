@@ -8,7 +8,7 @@ from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QMenu, QToolButton
 
-from . import git_ops, ides
+from . import desktop, git_ops, ides
 from .widgets import icon
 
 
@@ -32,14 +32,16 @@ def fill(menu: QMenu, win, p) -> None:
     is_repo = on_disk and snap.kind == "repo"
     groups = []
     if on_disk:
-        groups.append([("folder", "Explorer", lambda: win.open_path(p.path))])
+        groups.append([("folder", desktop.FILE_MANAGER.capitalize(), lambda: win.open_path(p.path))])
     if is_repo:
-        shells = [("terminal", "Git Bash", lambda: win.open_bash(p.path))]
-        if powershell_path():
+        shells = [("terminal", desktop.SHELL, lambda: win.open_bash(p.path))]
+        if desktop.WINDOWS and powershell_path():
             shells.append(("powershell", "PowerShell", lambda: win.open_powershell(p.path)))
         groups.append(shells)
         editors = []
         sols = snap.solutions
+        if not desktop.WINDOWS:
+            sols = []  # Visual Studio is Windows-only
         if len(sols) == 1:
             editors.append(("vs", f"Visual Studio  ·  {os.path.basename(sols[0])}",
                             lambda: win._launch_solution(p, sols[0])))
@@ -78,7 +80,8 @@ class OpenButton(QToolButton):
         self.win, self.p = win, p
         self.setIcon(icon("open", size))
         self.setIconSize(QSize(size, size))
-        self.setToolTip("Open in… (Explorer, Git Bash, PowerShell, Visual Studio, VS Code, browser)")
+        self.setToolTip("Open in… (Explorer, Git Bash, PowerShell, Visual Studio, VS Code, browser)" if desktop.WINDOWS
+                        else "Open in… (file manager, terminal, VS Code, browser)")
         self.setAutoRaise(True)
         self.setCursor(Qt.PointingHandCursor)
         self.setPopupMode(QToolButton.InstantPopup)

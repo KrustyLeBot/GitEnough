@@ -3,3 +3,5 @@ build/
 dist/
 __pycache__/
 *.spec
+dist-linux/
+build-linux/

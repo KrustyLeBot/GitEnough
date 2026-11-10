@@ -16,6 +16,11 @@ REPO_URL = "https://github.com/KrustyLeBot/GitEnough"
 VERSION_URL = os.environ.get("GITENOUGH_UPDATE_URL",
                              "https://raw.githubusercontent.com/KrustyLeBot/GitEnough/main/release/version.json")
 USER_AGENT = f"GitEnough/{__version__}"
+WINDOWS = sys.platform == "win32"
+# version.json describes the Windows exe at its top level (what older versions read) and the Linux
+# binary under "linux".
+PLATFORM = "" if WINDOWS else "linux"
+ASSET = "GitEnough.exe" if WINDOWS else "GitEnough-linux-x86_64"
 
 
 @dataclass
@@ -49,9 +54,10 @@ def _get_json(url: str, timeout: int):
         return json.loads(resp.read().decode("utf-8"))
 
 
-def _release(data: dict, url: str) -> Release:
-    return Release(str(data["version"]), url, str(data.get("sha256", "")).lower(),
-                   int(data.get("size", 0)), str(data.get("notes", "")))
+def _release(data: dict, url: str | None) -> Release:
+    asset = data[PLATFORM] if PLATFORM else data  # KeyError when this platform is not published
+    return Release(str(data["version"]), url or str(asset["url"]), str(asset.get("sha256", "")).lower(),
+                   int(asset.get("size", 0)), str(data.get("notes", "")))
 
 
 def fetch_release(timeout: int = 15) -> Release:
@@ -66,11 +72,11 @@ def fetch_release(timeout: int = 15) -> Release:
         try:
             sha = _get_json(API_COMMITS, timeout)[0]["sha"]
             data = _get_json(RAW_AT.format(sha=sha, name="version.json"), timeout)
-            return _release(data, RAW_AT.format(sha=sha, name="GitEnough.exe"))
+            return _release(data, RAW_AT.format(sha=sha, name=ASSET))
         except (OSError, ValueError, KeyError, IndexError):
             pass
     data = _get_json(VERSION_URL, timeout)
-    return _release(data, str(data["url"]))
+    return _release(data, None)
 
 
 def check() -> Release | None:
@@ -84,7 +90,7 @@ def download(release: Release, progress=None) -> str:
     # Same drive as the exe: os.replace cannot move a file across drives (WinError 17).
     exe = running_exe()
     folder = os.path.dirname(os.path.abspath(exe)) if exe else tempfile.gettempdir()
-    target = os.path.join(folder, f"GitEnough-{release.version}.exe.download")
+    target = os.path.join(folder, f"GitEnough-{release.version}.download")
     req = urllib.request.Request(release.url, headers={"User-Agent": USER_AGENT})
     digest, done = hashlib.sha256(), 0
     with urllib.request.urlopen(req, timeout=60) as resp, open(target, "wb") as out:
@@ -105,11 +111,13 @@ def download(release: Release, progress=None) -> str:
     if release.sha256 and digest.hexdigest() != release.sha256:
         os.remove(target)
         raise OSError("Downloaded file does not match the published SHA-256")
+    if not WINDOWS:
+        os.chmod(target, 0o755)
     return target
 
 
 def running_exe() -> str | None:
-    """Path of the running GitEnough.exe, or None when running from source."""
+    """Path of the running GitEnough executable, or None when running from source."""
     return sys.executable if getattr(sys, "frozen", False) else None
 
 
@@ -117,7 +125,7 @@ def install(current_exe: str, new_file: str) -> str:
     """Put new_file in place of current_exe, which may be running.
 
     Windows refuses to overwrite a running executable but lets it be renamed: the old one becomes
-    <name>.old (removed at the next start) and the new one takes its name.
+    <name>.old (removed at the next start) and the new one takes its name. Linux allows the same steps.
     """
     old = current_exe + ".old"
     if os.path.exists(old):
@@ -137,8 +145,11 @@ def relaunch(exe: str) -> None:
     # ("...\\shiboken6\\libshiboken does not exist"). The reset makes the new version unpack its own.
     env = {k: v for k, v in os.environ.items() if not k.startswith(("_PYI", "_MEIPASS"))}
     env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
-    flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
-    subprocess.Popen([exe], creationflags=flags, close_fds=True, cwd=os.path.dirname(exe), env=env)
+    if WINDOWS:
+        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+        subprocess.Popen([exe], creationflags=flags, close_fds=True, cwd=os.path.dirname(exe), env=env)
+    else:
+        subprocess.Popen([exe], start_new_session=True, close_fds=True, cwd=os.path.dirname(exe), env=env)
 
 
 def cleanup_previous(exe: str | None = None) -> bool:
