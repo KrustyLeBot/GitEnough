@@ -2,5 +2,10 @@
   "version": "1.8.1",
   "url": "https://github.com/KrustyLeBot/GitEnough/raw/main/release/GitEnough.exe",
   "size": 49383369,
-  "sha256": "885c88322f3bce9bf777d0831527bd486da181fd78cae3c11678c110f28c2df6"
+  "sha256": "885c88322f3bce9bf777d0831527bd486da181fd78cae3c11678c110f28c2df6",
+  "linux": {
+    "url": "https://github.com/KrustyLeBot/GitEnough/raw/main/release/GitEnough-linux-x86_64",
+    "size": 65562880,
+    "sha256": "7a4032739ccaa7fe3f461d2b0ca8033fff72c45b64852962f330ed83db2ce984"
+  }
 }
