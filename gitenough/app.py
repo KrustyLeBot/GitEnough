@@ -80,6 +80,11 @@ FILTERS = [("all", "All"), ("attention", "Needs attention"), ("behind", "Behind"
            ("offbase", "Off base"), ("rebase", "Needs rebase"), ("uptodate", "Up to date"), ("missing", "Not cloned")]
 
 
+def kept_only(p: Project) -> bool:
+    """Changes, all of them never-commit ones."""
+    return bool(changes_count(p)) and not (p.status and p.status.changes)
+
+
 def matches(p: Project, key: str) -> bool:
     snap, st = p.snap, p.status
     if key == "all":
@@ -701,8 +706,9 @@ class MainWindow(QMainWindow):
         self.table.hide()
         self.table.setRowCount(0)
         self.rows = []
-        self.table.setRowCount(len(self.projects))
+        self.table.setRowCount(len(self.projects) + 1)
         self.rows = [Row(self, pr, i) for i, pr in enumerate(self.projects)]
+        self._build_separator(len(self.projects))
         self.apply_filter()
         self.update_summary()
         self.table.show()
@@ -710,17 +716,42 @@ class MainWindow(QMainWindow):
         self.table.verticalScrollBar().setValue(scroll)
         self.ensure_rows()
 
+    def _build_separator(self, index: int):
+        """The line between real changes and never-commit-only ones, in the Changes filter."""
+        self.sep_index = index
+        self.table.setSpan(index, 0, 1, self.table.columnCount())
+        self.table.setRowHeight(index, 40)
+        box = QWidget()
+        lay = QHBoxLayout(box)
+        lay.setContentsMargins(14, 0, 14, 0)
+        self.kept_check = QCheckBox()
+        self.kept_check.setChecked(self.config.show_kept_only)
+        self.kept_check.setToolTip("Their changes are all marked never commit: they are counted in Changes, "
+                                   "and listed here only on demand")
+        self.kept_check.toggled.connect(self.set_show_kept_only)
+        lay.addWidget(self.kept_check)
+        lay.addStretch()
+        self.table.setCellWidget(index, 0, box)
+
+    def set_show_kept_only(self, show: bool):
+        self.config.show_kept_only = show
+        self.config.save()
+        self.apply_filter()
+
     def ensure_rows(self):
         """Build the widgets of the rows on screen (plus a margin), so hundreds of repositories stay fast."""
         if not self.rows:
             return
         view = self.table.viewport()
-        first = self.table.rowAt(0)
-        last = self.table.rowAt(view.height() - 1)
+        header = self.table.verticalHeader()
+        # Rows can be moved (Changes filter), so the range on screen is in visual positions.
+        first = header.visualIndexAt(0)
+        last = header.visualIndexAt(view.height() - 1)
         first = 0 if first < 0 else first
-        last = len(self.rows) - 1 if last < 0 else last
-        for i in range(max(0, first - 3), min(len(self.rows), last + 4)):
-            if not self.table.isRowHidden(i):
+        last = self.table.rowCount() - 1 if last < 0 else last
+        for v in range(max(0, first - 3), min(self.table.rowCount(), last + 4)):
+            i = header.logicalIndex(v)
+            if i < len(self.rows) and not self.table.isRowHidden(i):
                 self.rows[i].build()
 
     def cred(self, p: Project) -> Credential | None:
@@ -1282,9 +1313,32 @@ class MainWindow(QMainWindow):
     def apply_filter(self):
         needle = self.search.text().strip().lower()
         state = self.config.list_filter
+        # Changes filter: real changes first, then a line, then the never-commit-only repositories on demand.
+        split = state == "changes"
+        real, kept = [], []
         for i, r in enumerate(self.rows):
             text_ok = not needle or needle in f"{r.p.title} {r.p.rel} {r.p.url}".lower()
-            self.table.setRowHidden(i, not (text_ok and matches(r.p, state)))
+            shown = text_ok and matches(r.p, state)
+            if split and shown and kept_only(r.p):
+                kept.append(i)
+                shown = self.config.show_kept_only
+            else:
+                real.append(i)
+            self.table.setRowHidden(i, not shown)
+        if not self.rows:
+            return
+        sep = self.sep_index
+        self.table.setRowHidden(sep, not (split and kept))
+        if split and kept:
+            n = len(kept)
+            self.kept_check.setText(f"Show the {n} repositor{'ies' if n > 1 else 'y'} whose only changes are "
+                                    "never commit")
+        order = real + [sep] + kept
+        header = self.table.verticalHeader()
+        for v, logical in enumerate(order):
+            current = header.visualIndex(logical)
+            if current != v:
+                header.moveSection(current, v)
         QTimer.singleShot(0, self.ensure_rows)
 
     def context_menu(self, pos):

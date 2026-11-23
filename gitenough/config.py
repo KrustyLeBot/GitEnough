@@ -29,6 +29,8 @@ class Config:
     auto_fetch_minutes: int = 10  # 0 disables periodic fetch
     file_tree: bool = False  # file lists shown as a folder tree
     list_filter: str = "all"  # main list state filter
+    # Changes filter: list the repositories whose only changes are never-commit ones (below the others)
+    show_kept_only: bool = False
     watch_files: bool = True  # refresh a repository as soon as its files change
     geometry: str = ""
     # window kind ("changes", "history", ...) -> [width, height, maximized], restored when one opens
