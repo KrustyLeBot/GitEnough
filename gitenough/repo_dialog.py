@@ -4,7 +4,7 @@ import os
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-                               QVBoxLayout)
+                               QRadioButton, QVBoxLayout)
 
 from . import desktop, git_ops, repo
 from .git_ops import GitError, parse_url, same_repo
@@ -373,3 +373,76 @@ class DeleteRepoDialog(QDialog):
         row.addWidget(cancel)
         row.addWidget(ok)
         lay.addLayout(row)
+
+
+class ResetToCommitDialog(QDialog):
+    """Move the checked-out branch back (or forward) to a commit picked in the history."""
+
+    def __init__(self, parent, project, commit, preview):
+        super().__init__(parent)
+        self.pv = preview
+        branch = preview.branch
+        self.setWindowTitle("Reset to this commit")
+        self.setMinimumWidth(720)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(24, 20, 24, 16)
+        lay.setSpacing(8)
+        title = QLabel(f"Reset {branch} to {commit.sha[:8]}?")
+        title.setStyleSheet("font-size: 13pt; font-weight: 700;")
+        lay.addWidget(title)
+        subject = QLabel(f"{commit.sha[:8]}  {commit.subject}")
+        subject.setObjectName("muted")
+        subject.setWordWrap(True)
+        lay.addWidget(subject)
+        self.info = QLabel("")
+        self.info.setWordWrap(True)
+        self.info.setTextFormat(Qt.RichText)
+        lay.addWidget(self.info)
+        self.hard = QRadioButton("Files exactly as at this commit (git reset --hard)")
+        self.hard.setChecked(True)
+        self.soft = QRadioButton("Keep my files: what the later commits changed shows as uncommitted changes "
+                                 "(git reset --mixed)")
+        self.stash = QCheckBox("Stash my uncommitted changes first (otherwise they are lost)")
+        self.stash.setChecked(True)
+        self.backup = QCheckBox("Keep the removed commits in a backup/… branch")
+        self.backup.setChecked(True)
+        for w in (self.hard, self.soft, self.stash, self.backup):
+            w.toggled.connect(self.update_preview)
+            lay.addWidget(w)
+        row = QHBoxLayout()
+        row.addStretch()
+        cancel = QPushButton("Cancel")
+        cancel.clicked.connect(self.reject)
+        cancel.setDefault(True)
+        self.ok = QPushButton("Reset")
+        self.ok.setObjectName("danger")
+        self.ok.clicked.connect(self.accept)
+        row.addWidget(cancel)
+        row.addWidget(self.ok)
+        lay.addLayout(row)
+        self.update_preview()
+
+    @property
+    def keep_files(self) -> bool:
+        return self.soft.isChecked()
+
+    def update_preview(self):
+        pv = self.pv
+        lines = [f"<b>{pv.branch}</b> will point to this commit."]
+        if pv.lost_commits:
+            listed = "".join(f"<br>&nbsp;&nbsp;• {c.sha[:8]} {c.subject}" for c in pv.lost_commits[:8])
+            more = f"<br>&nbsp;&nbsp;… and {len(pv.lost_commits) - 8} more" if len(pv.lost_commits) > 8 else ""
+            kept = self.backup.isChecked() or self.keep_files
+            color = C["muted"] if kept else C["red"]
+            lines.append(f"<span style='color:{color}'>{len(pv.lost_commits)} commit(s) leave the branch"
+                         f"{'' if kept else ' and will be lost'}:{listed}{more}</span>")
+        if pv.pushed:
+            lines.append(f"<span style='color:{C['op']}'>{pv.pushed} of them are on {pv.upstream}: the branch "
+                         "will be behind it, Pull brings them back, and publishing the reset needs a force "
+                         "push.</span>")
+        if pv.changes and not self.keep_files and not self.stash.isChecked():
+            lines.append(f"<span style='color:{C['red']}'>{pv.changes} uncommitted change(s) will be lost."
+                         "</span>")
+        self.info.setText("<br>".join(lines))
+        self.stash.setVisible(bool(pv.changes) and not self.keep_files)
+        self.backup.setVisible(bool(pv.lost_commits))

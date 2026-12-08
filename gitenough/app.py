@@ -22,9 +22,9 @@ from .config import Config
 from .diff_view import warm_up_lexers
 from .errors import explain
 from .file_history_window import FileHistoryWindow
-from .git_ops import Credential, Snapshot, folder_names, is_http, parse_url, same_repo
+from .git_ops import Credential, GitError, Snapshot, folder_names, is_http, parse_url, same_repo
 from .rebase_window import RebaseWindow
-from .repo_dialog import DeleteRepoDialog, RepoSettingsDialog, ResetDialog
+from .repo_dialog import DeleteRepoDialog, RepoSettingsDialog, ResetDialog, ResetToCommitDialog
 from .settings_dialog import SettingsDialog
 from .stash_window import StashWindow
 from .tree_window import TreeWindow
@@ -1215,6 +1215,37 @@ class MainWindow(QMainWindow):
                 self.statusBar().showMessage(f"{p.title or p.name}: {report}", 10000)
 
         (self.tasks.submit_network if fetch else self.tasks.submit)(work, done)
+
+    def reset_to_commit(self, p: Project, commit, parent):
+        if p.busy or not (p.snap and p.snap.kind == "repo"):
+            return
+        try:
+            preview = rebase.reset_commit_preview(p.path, commit.sha)
+        except GitError as exc:
+            ErrorDialog(explain(str(exc), "Reset to this commit"), p.name, parent).exec()
+            return
+        if not preview.branch:
+            QMessageBox.information(parent, "Reset to this commit",
+                                    "No branch is checked out (detached HEAD): switch to a branch first.")
+            return
+        dialog = ResetToCommitDialog(parent, p, commit, preview)
+        if not dialog.exec():
+            return
+        opts = (dialog.keep_files, dialog.stash.isChecked(), dialog.backup.isChecked())
+        self.set_busy(p, "Resetting…")
+
+        def done(report, err):
+            p.busy = ""
+            self.refresh_project(p)
+            self.refresh_windows(p)
+            if hasattr(parent, "refresh"):
+                parent.refresh()  # the history window it came from
+            if err:
+                self.show_error(p, str(err), "Reset to this commit")
+            else:
+                self.statusBar().showMessage(f"{p.title or p.name}: {report}", 10000)
+
+        self.tasks.submit(rebase.reset_to_commit, done, p.path, commit.sha, *opts)
 
     def open_stashes(self, p: Project):
         if p.snap and p.snap.kind == "repo":

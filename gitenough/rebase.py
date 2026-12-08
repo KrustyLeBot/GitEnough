@@ -270,3 +270,55 @@ def reset_to_remote(path: str, target: str, stash: bool, backup: bool, clean: bo
         run_git(["branch", "-D", previous], cwd=path, timeout=30)
         report.append(f"deleted {previous}")
     return f"{name} now matches {target}" + (f" ({', '.join(report)})" if report else "")
+
+
+@dataclass
+class CommitResetPreview:
+    branch: str  # checked-out branch that moves ("" when HEAD is detached)
+    lost_commits: list[Commit]  # on the branch now, gone from it after the reset
+    pushed: int  # of those, how many are on the upstream branch
+    upstream: str
+    changes: int  # uncommitted changes
+
+
+def reset_commit_preview(path: str, sha: str) -> CommitResetPreview:
+    st = read_status(path)
+    lost = _commits(path, [f"{sha}..HEAD"], 1000)
+    upstream = _upstream(path)
+    pushed = 0
+    if upstream and lost:
+        local_only = {c.sha for c in _commits(path, [f"{sha}..HEAD", f"^{upstream}"], 1000)}
+        pushed = sum(1 for c in lost if c.sha not in local_only)
+    return CommitResetPreview(st.branch or "", lost, pushed, upstream, st.changes)
+
+
+def _upstream(path: str) -> str:
+    try:
+        return run_git(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"], cwd=path, timeout=15).strip()
+    except GitError:
+        return ""
+
+
+def reset_to_commit(path: str, sha: str, keep_files: bool, stash: bool, backup: bool) -> str:
+    """Move the checked-out branch to sha.
+
+    keep_files: the files stay as they are and what the removed commits changed shows as uncommitted changes
+    (git reset --mixed). Otherwise the working tree becomes exactly that commit (git reset --hard), after
+    stashing the uncommitted changes when asked.
+    """
+    st = read_status(path)
+    if not st.branch:
+        raise GitError("No branch is checked out (detached HEAD): switch to a branch first.")
+    report = []
+    if backup and _commits(path, [f"{sha}..HEAD"], 1):
+        backup_name = time.strftime(f"backup/{st.branch}-%Y%m%d-%H%M%S")
+        run_git(["branch", backup_name, "HEAD"], cwd=path, timeout=30)
+        report.append(f"old commits kept in {backup_name}")
+    if not keep_files and st.changes and stash:
+        label = time.strftime(f"GitEnough: before reset to {sha[:8]} %Y-%m-%d %H:%M")
+        run_git(["stash", "push", "--include-untracked", "-m", label], cwd=path, timeout=120)
+        report.append("local changes stashed")
+    run_git(["reset", "--mixed" if keep_files else "--hard", sha], cwd=path, timeout=120)
+    if keep_files:
+        report.append("files unchanged, the difference shows in Changes")
+    return f"{st.branch} now points to {sha[:8]}" + (f" ({', '.join(report)})" if report else "")

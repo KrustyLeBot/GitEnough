@@ -544,6 +544,15 @@ class TreeWindow(QWidget):
         copy.triggered.connect(lambda: QGuiApplication.clipboard().setText("\n".join(c.sha for c in commits)))
         menu.addAction(pick)
         menu.addAction(copy)
+        snap = self.p.snap
+        branch = snap.status.branch if snap and snap.status else ""
+        reset = QAction(f"Reset {branch or 'branch'} to this commit…", menu)
+        reset.setEnabled(n == 1 and bool(branch) and not snap.op and not self.p.busy)
+        if not branch:
+            reset.setToolTip("No branch is checked out (detached HEAD)")
+        reset.triggered.connect(lambda: self.main.reset_to_commit(self.p, commits[0], self))
+        menu.addSeparator()
+        menu.addAction(reset)
         menu.exec(self.table.viewport().mapToGlobal(pos))
 
     def file_menu(self, pos):
